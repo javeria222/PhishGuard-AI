@@ -589,9 +589,14 @@ def main():
     with st.sidebar:
         st.markdown("## 🛡️ PhishGuard AI")
         st.caption("Email threat analysis platform")
+        gmail_enabled = get_secret("ENABLE_GMAIL_INBOX", False)
+        gmail_enabled = gmail_enabled is True or (isinstance(gmail_enabled, str) and gmail_enabled.strip().lower() == "true")
+        gmail_pages = ["Analyze Email", "Email History", "About"] + (["Gmail Inbox"] if gmail_enabled else [])
+        gmail_index = len(gmail_pages) - 1 if (gmail_enabled and "code" in st.query_params and "state" in st.query_params) else 0
         page = st.radio(
             "WORKSPACE",
-            ["Analyze Email", "Email History", "About"],
+            gmail_pages,
+            index=gmail_index,
             label_visibility="visible"
         )
         st.divider()
@@ -802,6 +807,11 @@ def main():
 
         except SQLAlchemyError:
             st.error("Could not retrieve history. Check database availability.")
+
+    elif page == "Gmail Inbox":
+        from gmail_inbox.ui import render_inbox_tab
+
+        render_inbox_tab(analyze_email)
 
     else:
         st.title("About PhishGuard AI")

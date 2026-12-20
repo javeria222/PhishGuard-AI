@@ -1,0 +1,14 @@
+From: "Calendar" <invite@cal.example>
+To: customer@example.invalid
+Subject: Team meeting tomorrow
+Date: Fri, 18 Dec 2026 08:15:00 +0000
+Message-ID: <cal-04@cal.example>
+Authentication-Results: spf=pass dkim=pass dmarc=pass
+
+Team meeting tomorrow at 10:00 AM in conference room B.
+
+Agenda: project kickoff, Q1 planning.
+
+https://cal.example/event/kickoff-abc
+
+Calendar

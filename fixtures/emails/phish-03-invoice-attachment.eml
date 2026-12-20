@@ -1,0 +1,23 @@
+From: "Billing Department" <billing@invoice-pay.example>
+To: customer@example.invalid
+Subject: Unpaid invoice - pay immediately
+Date: Fri, 18 Dec 2026 09:10:00 +0000
+Message-ID: <phish-03@invoice-pay.example>
+Authentication-Results: spf=fail dkim=pass dmarc=pass
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="phish-03-boundary"
+
+--phish-03-boundary
+Content-Type: text/plain
+
+Your invoice is overdue. Pay immediately to avoid service interruption.
+Your account will be suspended if you do not provide your login details today.
+Open the attached invoice.html to review charges.
+
+--phish-03-boundary
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="invoice.html"
+Content-Length: 41
+
+<html><body><b>Pay now</b></body></html>
+--phish-03-boundary--

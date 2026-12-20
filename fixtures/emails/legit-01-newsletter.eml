@@ -1,0 +1,13 @@
+From: "Acme Newsletter" <news@acme.example>
+To: customer@example.invalid
+Subject: Acme Weekly Newsletter
+Date: Fri, 18 Dec 2026 08:00:00 +0000
+Message-ID: <news-01@acme.example>
+Authentication-Results: spf=pass dkim=pass dmarc=pass
+
+Hello,
+
+Here is this week's newsletter from Acme. Read the latest articles at https://acme.example/newsletter
+
+Best regards,
+Acme Team

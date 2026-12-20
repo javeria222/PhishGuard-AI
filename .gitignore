@@ -1,0 +1,10 @@
+.streamlit/secrets.toml
+client_secret*.json
+.env
+*.token
+fixtures/private/
+.venv/
+__pycache__/
+*.db
+.pytest_cache/
+*.pyc

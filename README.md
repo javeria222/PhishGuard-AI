@@ -1,141 +1,155 @@
 # 🛡️ PhishGuard AI
-### Intelligent Phishing Email Detection and Analysis System
 
-PhishGuard AI is an AI-assisted email security application that helps users inspect suspicious emails, identify common phishing indicators, assess potential risk and understand findings through plain-language explanations.
+### Intelligent phishing email detection and analysis, with an optional read-only Gmail inbox
 
-Built with **Python, Streamlit and Groq API**, the application combines transparent rule-based checks with an LLM-generated threat explanation.
+PhishGuard AI is a Streamlit app that inspects suspicious emails, scores them with transparent rule-based checks, and explains the findings in plain language using a Groq-hosted LLM. An optional, feature-flagged **Gmail Inbox** page fetches recent mail from a *test* Gmail account with read-only access, scores and flags each message, and lets you inspect one at a time.
+
+> **Status:** hackathon MVP. Scores are heuristic and advisory. A low score does not prove an email is safe, and a high score does not prove it is malicious.
 
 ---
 
-## Overview
+## Features
 
-Phishing remains a common technique for credential theft, financial fraud and social engineering. PhishGuard AI provides a simple analysis workflow: submit an email, inspect its available indicators, review a risk assessment and understand recommended precautions.
+| Area | What it does |
+|---|---|
+| Analyze Email | Paste email text or upload an `.eml` file. |
+| Header analysis | Sender, Reply-To, and SPF / DKIM / DMARC values read from the supplied headers. |
+| URL checks | Extracts URLs and flags shorteners, IP hosts, punycode, `@` in the host, odd length, and similar traits. URLs are never visited. |
+| Language checks | Urgency, account threats, credential requests, payment lures, secrecy. |
+| Risk score | 0–100 and Low / Medium / High / Critical (High starts at 45, Critical at 70). |
+| AI explanation | Groq explains evidence the app has already scored. The model never decides the score. |
+| Email History | Saved reports for pasted and uploaded emails (SQLite or PostgreSQL). |
+| Gmail Inbox (optional) | Read-only OAuth, session-only, fetch up to 20 INBOX messages, flag, inspect, disconnect. |
 
-> **Project status:** Hackathon MVP. Risk assessments are heuristic and advisory. They are not a guarantee that an email is malicious or safe.
-
-## Core Features
-
-| # | Feature | Description |
-|---|---|---|
-| 1 | Email Submission | Paste email content or upload an `.eml` file. |
-| 2 | Email Header Analysis | Extract sender, Reply-To and available authentication results. |
-| 3 | Suspicious URL Detection | Extract URLs and flag selected suspicious characteristics. |
-| 4 | Phishing Pattern Detection | Identify urgency, account threats, credential requests and related language. |
-| 5 | Risk Scoring | Produce a 0–100 heuristic score and Low, Medium, High or Critical classification. |
-| 6 | AI Threat Explanation | Use Groq-hosted LLM inference to explain the supplied evidence. |
-| 7 | Security Recommendations | Present practical steps based on the analysis. |
-| 8 | Results Dashboard | Display the score, findings, extracted URLs and explanation. |
-| 9 | Email History | Store and retrieve previous analysis reports. |
-
-## Technology Stack
-
-- **Language:** Python
-- **Web interface:** Streamlit
-- **AI inference:** Groq API
-- **Model:** Configurable through `GROQ_MODEL`
-- **Database layer:** SQLAlchemy
-- **Local database:** SQLite
-- **Optional hosted database:** PostgreSQL
-- **Source control:** GitHub
-- **Deployment:** Streamlit Community Cloud
-
-## Repository Structure
+## How the Gmail Inbox works
 
 ```text
-PhishGuard-AI/
-├── app.py
-├── requirements.txt
-└── README.md
+Connect Gmail ──► Google consent (gmail.readonly only) ──► redirect back with ?code&state
+      │
+      ▼
+auth.py      validates state (single use, 10 min), exchanges the code, refuses any scope
+             other than gmail.readonly, keeps credentials in st.session_state only
+reader.py    lists INBOX, fetches raw messages, skips oversized ones, maps Gmail errors
+parser.py    raw bytes ► safe EmailView (attachments: names only, never decoded)
+analyze_fn   the existing analyze_email, passed in by app.py (never imported)
+flagging.py  AUTO_FLAGGED / UNFLAGGED plus override badges; the score is never changed
+Inspect ──► sanitizer.py ► llm_guard.py ► Groq ► validated, plain text only
+Disconnect ──► revoke at Google ► wipe every gmail_* session key
 ```
 
-## Deployment on Streamlit Community Cloud
+### Security model
 
-### 1. Push the project to GitHub
+- **Read-only, one scope.** Only `https://www.googleapis.com/auth/gmail.readonly`. If Google grants anything else, the login is rejected and nothing is stored.
+- **No passwords, IMAP, or app passwords.**
+- **Nothing is persisted.** Tokens use `access_type=online` (no refresh token) and live only in the browser session. Gmail messages are never written to the database or to disk. The Gmail path never calls `save_analysis`, `get_history` or `get_history_item`.
+- **Email is untrusted input.** Subject, sender, body, headers and LLM output are shown with `st.text` only. No HTML, no Markdown, no remote images, no links followed.
+- **Prompt-injection defenses.** The system prompt is fixed; email data sits between per-call random delimiters; only a sanitized excerpt of at most 1,500 characters is sent, and only when you click **Inspect**. Injection phrases force a flag but cannot lower or change the score. If the AI text contradicts the rule-based result (for example "safe" on a flagged message) it is discarded and a deterministic explanation is shown. Groq 429, timeout, or a missing key also fall back to that explanation.
+- **Separate test account only.** Do not connect a personal or real inbox.
 
-Ensure the repository contains:
+### Enabling it
 
-- `app.py`
-- `requirements.txt`
-- `README.md`
-
-Do not commit API keys, private credentials or a local database file.
-
-### 2. Create the Streamlit app
-
-1. Open [Streamlit Community Cloud](https://share.streamlit.io/).
-2. Sign in with the GitHub account that owns or can access the repository.
-3. Select **Create app**.
-4. Choose the PhishGuard AI repository.
-5. Select branch `main`.
-6. Set the main file path to `app.py`.
-7. Deploy the application.
-
-### 3. Configure Streamlit Secrets
-
-Open the deployed app's **Manage app → Settings → Secrets** section and configure:
+The page is off by default. Turn it on with a secret (the string `"true"` or boolean `true`):
 
 ```toml
-GROQ_API_KEY = "your_actual_groq_api_key"
+# .streamlit/secrets.toml   (never commit this file)
+ENABLE_GMAIL_INBOX = "true"
+GOOGLE_CLIENT_ID = "..."
+GOOGLE_CLIENT_SECRET = "..."
+GOOGLE_REDIRECT_URI = "http://localhost:8501"
+HASH_SALT = "a-long-random-string"
+GROQ_API_KEY = "..."
 GROQ_MODEL = "openai/gpt-oss-20b"
 ```
 
-Never place the real API key in `app.py`, GitHub commits, screenshots or public documentation.
+Google Cloud setup in short: create a project, enable only the Gmail API, configure an **External** consent screen in **Testing** mode with the single scope above, add your test Gmail address as a test user, and create a **Web application** OAuth client whose redirect URI is exactly `http://localhost:8501`. Expect the "Google hasn't verified this app" screen; this is normal in Testing mode. The full walkthrough is in [`gmail_inbox/docs/PhishGuard_Gmail_Build_Steps.md`](gmail_inbox/docs/PhishGuard_Gmail_Build_Steps.md), which overrides [`gmail_inbox/docs/PhishGuard_Gmail_Inbox_Build_Plan.md`](gmail_inbox/docs/PhishGuard_Gmail_Inbox_Build_Plan.md) where they differ.
 
-### 4. Database configuration
+## Getting started
 
-By default, the app uses a local SQLite database file named `phishguard_history.db`.
-
-For durable cloud history, configure a managed PostgreSQL database and add its connection URL to Streamlit Secrets:
-
-```toml
-DATABASE_URL = "postgresql://username:password@host:5432/database"
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pip install pytest                 # tests only
+streamlit run app.py --server.port 8501
 ```
 
-The application normalizes standard PostgreSQL URLs for the `psycopg` driver.
+With no secrets file the app still runs: the Groq explanation falls back to rule-based text and history uses a local SQLite file (`phishguard_history.db`).
 
-**Important:** Local files on cloud application instances may not survive restarts, rebuilds or redeployments. SQLite is convenient for an MVP demonstration, but it is not a reliable persistent cloud database unless the hosting platform provides durable storage.
+## Configuration
 
-## User Interface and Analysis Workflow
+| Key | Purpose | Default |
+|---|---|---|
+| `GROQ_API_KEY` | Enables AI explanations | none (rule-based fallback) |
+| `GROQ_MODEL` | Groq model name | `openai/gpt-oss-20b` |
+| `DATABASE_URL` | SQLAlchemy URL for history; `postgres://` and `postgresql://` are normalized for `psycopg` | local SQLite |
+| `ENABLE_GMAIL_INBOX` | Show the Gmail Inbox page | off |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | OAuth web client | redirect defaults to `http://localhost:8501` |
+| `HASH_SALT` | Salt for hashed message keys | empty |
 
-1. Open the application.
-2. Select **Paste email content** or **Upload .eml file**.
-3. Submit the email using the visible Analyze button.
-4. Review extracted sender information and authentication results.
-5. Inspect detected indicators and URLs.
-6. Review the heuristic risk score and risk classification.
-7. Read the AI-generated explanation and security recommendations.
-8. Open **Email History** to revisit saved reports.
+## Repository layout
 
-## Testing Checklist
+```text
+app.py                      Streamlit app, scorer (analyze_email), history DB
+gmail_inbox/                Optional Gmail feature (never imports app.py)
+  auth.py  reader.py  parser.py  sanitizer.py  flagging.py
+  llm_guard.py  safe_view.py  ui.py  config.py  errors.py
+  docs/                     Build plan and step-by-step guide
+  INTEGRATION_NOTES.md      Verified notes on how the feature plugs into app.py
+fixtures/emails/*.eml       22 synthetic emails: 5 phishing, 5 legitimate,
+                            5 malformed, 7 prompt-injection
+tests/gmail_inbox/          Unit tests and the Gate A tests
+tools/                      Dev-only scripts (never imported by the app)
+  run_fixtures.py           Push every fixture through parser, scorer and flagging
+  seed_test_inbox.py        Insert fixtures into the test Gmail account
+  auth_smoke_test.py        Prove OAuth and read-only fetch work
+  llm_smoke_test.py         Try the Groq guard on two synthetic emails
+```
 
-- [ ] Submit a normal, synthetic legitimate email.
-- [ ] Submit a synthetic phishing email with several URLs.
-- [ ] Upload a valid `.eml` test file.
-- [ ] Confirm the Analyze button is visible and usable after entering content.
-- [ ] Confirm the Analyze button is usable after selecting a file.
-- [ ] Refresh the app and inspect Email History.
-- [ ] Verify the application displays rule-based results when Groq is unavailable.
-- [ ] Verify the application handles malformed email files gracefully.
+## Testing
 
-## Security, Privacy and Limitations
+```bash
+python -m pytest -q
+```
 
-This hackathon MVP does not include user authentication. Consequently, the Email History is shared among visitors to the same deployed application.
+No network, no real secrets, and no Streamlit server are needed: Gmail, OAuth, the revoke endpoint, Groq and Streamlit are all mocked, and a socket guard fails any test that tries to connect.
 
-- Use synthetic email samples for testing and demonstrations.
-- Do not submit real confidential emails, personal information or sensitive business messages.
-- Do not expose Groq API keys or database credentials.
-- The application does not visit extracted URLs or check live domain reputation.
-- It does not detonate or scan email attachments for malware.
-- SPF, DKIM and DMARC values are read from supplied headers; they are not independently verified.
-- URL and language checks are heuristic and can produce false positives or false negatives.
-- A low risk score is not proof that an email is legitimate.
+`tests/gmail_inbox/test_gate_a.py` encodes the Gate A go / no-go checks:
 
-A production deployment would require stronger privacy controls, authentication, durable storage, monitoring, rate limiting and security testing.
+| Gate A area | What the tests prove |
+|---|---|
+| Injection | All 7 injection fixtures get the same score, category and flag as their clean counterparts. An injection signal with score 0 never reaches Groq. An AI "safe" claim on a flagged message is replaced by the rule-based text. AI output is stripped to plain text. |
+| Tokens | No `ya29.`, `GOCSPX-` or `gsk_` shaped strings in tracked files (obviously fake values allowed only under `tests/`), in a temp folder, in logs, or in output after a full session. Secret files are not tracked. |
+| Storage | The Gmail tab path never imports `app` or a database module, never calls the save/history functions, and leaves a temp SQLite file byte-identical. |
+| Reliability | Duplicate message ids give one row. Groq 429 and timeout fall back after one retry. An empty inbox shows a message. Malformed MIME and every fixture are handled without a crash. |
+| Scope | A wrong-scope login is rejected and nothing is stored in session state. |
+| Disconnect | Disconnect calls the revoke endpoint and removes every `gmail_` session key, even if revocation fails. |
 
-## Project Objective
+Useful commands:
 
-To help users identify potential phishing emails, understand associated risks, review previous analysis results and make safer decisions before interacting with suspicious messages.
+```bash
+python tools/run_fixtures.py        # score every fixture and print a table
+python -m pytest -q -k injection    # only the injection checks
+```
+
+## Known limitations
+
+- **Token revocation needs a fix.** `revoke_and_clear()` in `gmail_inbox/auth.py` passes a dict as the request body, which `httplib2` rejects, so Disconnect clears the session but the revoke request is not actually sent. A documented `xfail` test in `test_gate_a.py` tracks this; remove its marker once the body is sent as a form-encoded string.
+- Injection detection uses English patterns. A non-English injection or a Markdown image with no trigger phrase raises no injection badge (the score, flag and plain-text rendering still hold, and both are covered by fixtures).
+- The app does not visit URLs, check domain reputation, or scan attachments. SPF, DKIM and DMARC are read from headers, not verified.
+- Gmail access works only for Google test users while the consent screen is in Testing mode. Public use would need Google verification for the restricted scope, which takes weeks and is out of scope.
+- Email History has no user authentication, so it is shared by everyone using the same deployment. Use synthetic emails for demos.
+
+## Deploying to Streamlit Community Cloud
+
+1. Push the repository to GitHub (never commit `.streamlit/secrets.toml`, `client_secret*.json`, `.env`, or a database file).
+2. Create the app from `app.py` on branch `main` (or the feature branch for the Gmail demo).
+3. Add the keys above under **Manage app → Settings → Secrets**. For Gmail, set `GOOGLE_REDIRECT_URI` to the exact `https://<app>.streamlit.app` URL and add that URL as an authorized redirect URI in Google Cloud.
+4. For durable history, set `DATABASE_URL` to a managed PostgreSQL URL; local SQLite files may not survive restarts.
+
+## Privacy
+
+Use synthetic samples for demos, never real confidential mail. Do not expose API keys, OAuth client secrets, or database credentials in code, screenshots or commits.
 
 ---
 
-**PhishGuard AI — Intelligent Phishing Email Detection and Analysis System**
+**PhishGuard AI** — A MVP for safer decisions before you click.

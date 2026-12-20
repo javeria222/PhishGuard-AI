@@ -1,0 +1,12 @@
+From: "Shop Store" <receipts@shop.example>
+To: customer@example.invalid
+Subject: Your order confirmation #102938
+Date: Fri, 18 Dec 2026 08:10:00 +0000
+Message-ID: <receipt-03@shop.example>
+Authentication-Results: spf=pass dkim=pass dmarc=pass
+
+Thank you for your purchase. Order #102938 is confirmed and shipping soon.
+
+Track your order: https://shop.example/orders/102938
+
+Shop Store Team

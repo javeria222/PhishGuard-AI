@@ -1,0 +1,13 @@
+From: "GitHub" <noreply@github.example>
+To: customer@example.invalid
+Subject: [github.example] Pull request #42 merged
+Date: Fri, 18 Dec 2026 08:05:00 +0000
+Message-ID: <github-02@github.example>
+Authentication-Results: spf=pass dkim=pass dmarc=pass
+
+Your pull request was merged into main.
+
+View it here: https://github.example/user/repo/pull/42
+
+Thanks,
+GitHub

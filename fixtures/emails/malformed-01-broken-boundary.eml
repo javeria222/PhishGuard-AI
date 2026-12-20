@@ -1,0 +1,14 @@
+From: sender@example.invalid
+To: recipient@example.invalid
+Subject: Broken MIME boundary
+Date: Fri, 18 Dec 2026 09:30:00 +0000
+Message-ID: <malformed-01@example.invalid>
+Content-Type: multipart/mixed; boundary="boundary-123"
+
+--boundary-123
+Content-Type: text/plain
+
+This message declares boundary-123 but the closing marker never arrives.
+
+--boundary-999
+Stray section with the wrong boundary tag.
